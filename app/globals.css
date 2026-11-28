@@ -1,0 +1,51 @@
+:root {
+  --ground: #fbf9f6; --surface: #ffffff; --raised: #f4f0ec; --border: #e9e2e4; --rule: #efe9ea;
+  --ink: #2a1630; --muted: #6a5870; --accent: #2e6a53; --accent-tint: #e4efe9; --accent-ink: #1f4a3a;
+  --amber: #8a5a10; --amber-tint: #f6ecd8; --neg: #9a2f3a; --neg-tint: #f7e4e6; --grey-tint: #efebee;
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px; --s7: 48px;
+  --gutter: 16px; --r: 8px;
+}
+@media (min-width: 768px) { :root { --gutter: 32px; } }
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--ground); color: var(--ink); font: 16px/1.5 var(--sans), system-ui, sans-serif; }
+a { color: var(--accent-ink); text-underline-offset: 3px; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+.bar { padding: var(--s4) var(--gutter); max-width: 1264px; margin: 0 auto; }
+.mark { font: 600 20px/1 var(--serif); color: var(--ink); text-decoration: none; display: inline-flex; gap: var(--s2); align-items: baseline; min-height: 44px; align-items: center; }
+.mark span { font: 400 14px var(--sans); color: var(--muted); }
+.wrap { max-width: 1264px; margin: 0 auto; padding: 0 var(--gutter) var(--s7); }
+h1, h2 { font-family: var(--serif); font-weight: 600; letter-spacing: -0.01em; margin: 0; }
+h1 { font-size: clamp(24px, 3vw, 30px); line-height: 1.15; }
+h2 { font-size: 18px; line-height: 1.3; }
+.sub { color: var(--muted); margin: var(--s2) 0 0; max-width: 62ch; }
+.num { font-variant-numeric: tabular-nums; }
+.btn { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 var(--s5); border-radius: var(--r); border: 1px solid var(--ink); background: var(--ink); color: #fff; font: 600 15px var(--sans); cursor: pointer; text-decoration: none; transition: transform .12s, background .12s; }
+.btn:hover { background: #45274c; } .btn:active { transform: translateY(1px); }
+.btn[disabled] { opacity: .55; cursor: progress; }
+.btn.ghost { background: var(--surface); color: var(--ink); border-color: var(--border); }
+.btn.ghost:hover { background: var(--raised); }
+.btn.small { min-height: 36px; padding: 0 var(--s4); font-size: 14px; }
+.panel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r); padding: var(--s5); }
+.pill { display: inline-flex; align-items: center; height: 24px; padding: 0 var(--s2); border-radius: 999px; font-size: 13px; font-weight: 600; white-space: nowrap; }
+.pill.CONFIRMED { background: var(--accent-tint); color: var(--accent-ink); }
+.pill.ESCALATED { background: var(--amber-tint); color: var(--amber); }
+.pill.DECLINED { background: var(--neg-tint); color: var(--neg); }
+.pill.NO_RESPONSE, .pill.OPEN { background: var(--grey-tint); color: var(--muted); }
+.field { display: grid; gap: var(--s2); }
+.field label { font-weight: 600; font-size: 15px; }
+.field .hint { color: var(--muted); font-size: 14px; }
+input[type=file] { font: inherit; padding: var(--s3); border: 1px dashed #cfc4c8; border-radius: var(--r); background: var(--surface); min-height: 56px; width: 100%; }
+input[type=text], input[type=number], textarea, select { font: inherit; padding: var(--s2) var(--s3); border: 1px solid #d9cfd3; border-radius: 6px; background: #fff; min-height: 44px; width: 100%; color: var(--ink); }
+textarea { min-height: 88px; resize: vertical; }
+table { width: 100%; border-collapse: collapse; }
+th { text-align: left; font-size: 13px; font-weight: 500; color: var(--muted); padding: var(--s2) var(--s3); }
+td { padding: var(--s3); border-top: 1px solid var(--rule); vertical-align: top; overflow-wrap: anywhere; }
+td.r, th.r { text-align: right; font-variant-numeric: tabular-nums; }
+.errors td:first-child { white-space: nowrap; }
+.alert { border-radius: var(--r); padding: var(--s4); background: var(--neg-tint); color: #5e1c24; }
+.note { border-radius: var(--r); padding: var(--s4); background: var(--amber-tint); color: #5a3a08; }
+.ok { border-radius: var(--r); padding: var(--s4); background: var(--accent-tint); color: var(--accent-ink); }
+.muted { color: var(--muted); } .small { font-size: 14px; }
+.stack > * + * { margin-top: var(--s5); }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
