@@ -1,0 +1,11 @@
+name: worker
+# Durable scheduler: runs the outreach worker (replies, reminders, cutoffs, summaries, retries) with no browser open.
+on:
+  schedule: [{ cron: "*/5 * * * *" }]
+  workflow_dispatch:
+jobs:
+  tick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - run: curl -fsS -X POST -H "Authorization: Bearer ${{ secrets.WORKER_SECRET }}" "https://glowleaf-outreach-one.vercel.app/api/worker"

@@ -2,7 +2,7 @@
 
 Upload an Excel creator roster. Glowleaf emails each invited creator their standard fee, reads replies, negotiates inside each approved ceiling, escalates terms outside the brief to the manager, and sends the manager one plain-text summary once every invitation is settled.
 
-Stack: Next.js 15 (TypeScript) on Vercel · Supabase Postgres + pg_cron/pg_net worker · Resend (send + receive) · Gemini structured extraction (validated server-side; deterministic rules decide).
+Stack: Next.js 15 (TypeScript) on Vercel · Neon Postgres (`postgres` driver) + GitHub Actions scheduled worker · Resend (send + receive) · Gemini structured extraction (validated server-side; deterministic rules decide).
 
 ## Public interfaces
 
@@ -15,7 +15,7 @@ Stack: Next.js 15 (TypeScript) on Vercel · Supabase Postgres + pg_cron/pg_net w
 | → `422` | `{ "ok": false, "errors": [{ "sheet", "row", "column", "problem", "fix" }], "notified": "<manager email or null>" }`. Zero creator emails for the whole batch. |
 | `GET /api/runs/<token>` | JSON state of one run (private, unguessable link). |
 | `POST /api/resend/webhook` | Resend events, Svix-signed. `email.received`, `email.delivered`, `email.bounced`, `email.failed`. |
-| `POST /api/worker` | `Authorization: Bearer $WORKER_SECRET`. Called every minute by Supabase Cron. |
+| `POST /api/worker` | `Authorization: Bearer $WORKER_SECRET`. Called every 5 minutes by `.github/workflows/worker.yml` (and inline after every upload and reply). |
 
 Upload programmatically:
 
@@ -44,6 +44,7 @@ The model only extracts `intent`, `amount`, `conditions`, `evidence`. Its amount
 | Topic | Decision |
 | --- | --- |
 | Multi-invite summary subject | **Provisional:** `[<first invite in workbook order>] Creator outreach summary` (`summarySubject` in `lib/policy.ts`, tested). |
+| Scheduler | GitHub Actions runs the worker every 5 minutes; scheduled runs can start late, so real reminder and cutoff times can trail targets by a few minutes. Uploads and replies also process inline. |
 | Timing | No gap is given in the workbook. Reminder +45 min, cutoff +110 min from upload (`REMINDER_MINUTES`, `CLOSE_MINUTES`). Sample runs: 2 / 4 min plus "skip" buttons. |
 | Money | Whole rupees as integers. UI shows `₹14,000`; email and report rows show `14000`. |
 | Multiple managers / campaigns in one file | Extension: grouped by campaign + manager_email, each manager gets only their rows. |
@@ -54,10 +55,10 @@ The model only extracts `intent`, `amount`, `conditions`, `evidence`. Its amount
 ## Setup
 
 1. `npm install`
-2. Create a Supabase project; run `supabase/migrations/0001_init.sql`.
+2. Create a Neon (or any Postgres 15+) database; `DATABASE_URL=... node scripts/migrate.mjs`.
 3. Copy `.env.example` → `.env.local` (or Vercel env) and fill values. `npm run preflight` lists missing names only.
 4. Resend: verify a sending domain (`RESEND_FROM_EMAIL`), enable receiving (`RESEND_INBOUND_DOMAIN`), add a webhook to `/api/resend/webhook` for received/delivered/bounced/failed events, copy its signing secret.
-5. Deploy, then run `supabase/cron.sql` with the production URL and worker secret.
+5. Deploy, then set repo secret `WORKER_SECRET` for the worker workflow.
 
 ## Tests
 
@@ -65,6 +66,7 @@ The model only extracts `intent`, `amount`, `conditions`, `evidence`. Its amount
 npm test          # workbook intake + policy + fixed acceptance case + invariants
 npm run typecheck
 npm run build
+node scripts/acceptance.mjs https://YOUR-APP.vercel.app   # fixed acceptance case via the public API (sample mode)
 ```
 
 ## Rubric → evidence
@@ -75,7 +77,7 @@ Status is recorded honestly; "blocked" means a credential or step outside the co
 | --- | --- | --- |
 | Link opens | Production URL, signed-out browser reaches upload form | pending deploy |
 | New case tests | Live round trip with real inboxes | blocked: Resend domain + keys |
-| Expected outputs | `tests/policy.test.ts` fixed acceptance case reproduces the exact 8 summary rows and subjects | pass (local) |
+| Expected outputs | `tests/policy.test.ts` and `scripts/acceptance.mjs` (HTTP, real Neon DB, captured mail): exact 8 rows, both subjects, 36000 committed, concurrent replay unchanged | pass (local build + Neon, 2026-11-28) |
 | Exceptions | `tests/workbook.test.ts` field-level errors; boundary and compound-reply tests | pass (local) |
 | Own-voice demo | Student-recorded | student |
 | Public GitHub | This repository | pass |

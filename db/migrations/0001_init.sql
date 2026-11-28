@@ -137,4 +137,3 @@ returns setof messages language sql security definer set search_path = public as
   returning *;
 $$;
 
-revoke execute on function apply_transition, claim_messages from public, anon, authenticated;

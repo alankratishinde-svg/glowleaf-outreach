@@ -1,0 +1,20 @@
+{
+  "base": "http://localhost:3100",
+  "checks": {
+    "INV-102 uncommitted before assent": true,
+    "summary subject": true,
+    "summary body exact": true,
+    "one summary email": true,
+    "one escalation [INV-104]": true,
+    "committed 36000": true,
+    "INV-105 exactly one reminder": true,
+    "INV-106 no generic reminder": true,
+    "INV-108 nothing sent after opt-out": true
+  },
+  "summary": [
+    {
+      "subject": "[INV-101] Creator outreach summary",
+      "body": "INV-101 | CONFIRMED | 10000\nINV-102 | CONFIRMED | 12000\nINV-103 | DECLINED | -\nINV-104 | ESCALATED | -\nINV-105 | NO_RESPONSE | -\nINV-106 | DECLINED | -\nINV-107 | CONFIRMED | 14000\nINV-108 | DECLINED | -"
+    }
+  ]
+}

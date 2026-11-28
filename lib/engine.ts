@@ -1,29 +1,27 @@
 import { createHash, randomBytes } from "node:crypto";
-import { createClient } from "@supabase/supabase-js";
+import { sql } from "./db";
 import { parseWorkbook, type FieldError } from "./workbook";
 import { extract, stripReply, PARSER_VERSION, type Extraction } from "./classify";
 import { decide, onTimer, reportRow, summarySubject, type Decision, type InviteState, type FinalStatus } from "./policy";
 import { creatorEmail, escalationEmail, validationEmail } from "./emails";
 
-export const db = () => createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SECRET_KEY!, { auth: { persistSession: false } });
 const token = () => randomBytes(24).toString("base64url");
-const mins = (k: string, d: number) => Number(process.env[k] ?? d);
-const inboundDomain = () => process.env.RESEND_INBOUND_DOMAIN!;
-export const replyAddress = (alias: string) => `reply-${alias}@${inboundDomain()}`;
+const mins = (k: string, d: number) => Number(process.env[k] || d);
+export const replyAddress = (alias: string) => `reply-${alias}@${process.env.RESEND_INBOUND_DOMAIN}`;
 
-type InviteRow = InviteState & {
+export type InviteRow = InviteState & {
   id: string; run_id: string; position: number; invite_id: string; name: string; email: string;
   campaign: string; post_deadline: string; manager_email: string; group_key: string; reply_alias: string;
   version: number; agreed_fee: number | null; reason: string | null; rule: string | null;
 };
-type RunRow = { id: string; token: string; mode: "live" | "sample"; status: string; reminder_at: string; close_at: string; created_at: string };
+type RunRow = { id: string; token: string; mode: "live" | "sample"; status: string; reminder_at: Date; close_at: Date; created_at: Date };
 
 export type UploadResult =
   | { ok: true; run_id: string; status_url: string; duplicate: boolean; invites: number }
   | { ok: false; errors: FieldError[]; notified: string | null };
 
 export async function createRun(buf: ArrayBuffer, mode: "live" | "sample", baseUrl: string): Promise<UploadResult> {
-  const sb = db();
+  const db = sql();
   const parsed = await parseWorkbook(buf);
   const hash = createHash("sha256").update(Buffer.from(buf)).digest("hex");
   if (!parsed.ok) {
@@ -31,46 +29,41 @@ export async function createRun(buf: ArrayBuffer, mode: "live" | "sample", baseU
     const notified = parsed.managerEmails.length === 1 && mode === "live" ? parsed.managerEmails[0] : null;
     if (notified) {
       const m = validationEmail(parsed.errors);
-      await sb.from("messages").upsert({ kind: "validation", audience: "manager", to_email: notified, subject: m.subject, text: m.text, idempotency_key: `validation:${hash}` }, { onConflict: "idempotency_key", ignoreDuplicates: true });
+      await db`insert into messages (kind, audience, to_email, subject, text, idempotency_key)
+        values ('validation', 'manager', ${notified}, ${m.subject}, ${m.text}, ${"validation:" + hash}) on conflict do nothing`;
       await dispatch(5);
     }
     return { ok: false, errors: parsed.errors, notified };
   }
 
-  // same file re-posted within 10 minutes is treated as an accidental retry, not a new campaign
-  const since = new Date(Date.now() - 10 * 60e3).toISOString();
-  const { data: dup } = await sb.from("runs").select("id, token").eq("file_hash", hash).eq("mode", mode).gte("created_at", since).limit(1).maybeSingle();
+  // the same file re-posted within 10 minutes is an accidental retry, not a new campaign
+  const [dup] = await db`select id, token from runs where file_hash = ${hash} and mode = ${mode} and created_at > now() - interval '10 minutes' limit 1`;
   if (dup) return { ok: true, run_id: dup.id, status_url: `${baseUrl}/runs/${dup.token}`, duplicate: true, invites: parsed.invitations.length };
 
-  const now = Date.now();
   const sample = mode === "sample";
-  const run = {
-    token: token(), file_hash: hash, mode,
-    reminder_at: new Date(now + (sample ? 2 : mins("REMINDER_MINUTES", 45)) * 60e3).toISOString(),
-    close_at: new Date(now + (sample ? 4 : mins("CLOSE_MINUTES", 110)) * 60e3).toISOString(),
-  };
-  const { data: r, error } = await sb.from("runs").insert(run).select().single();
-  if (error) throw error;
-  try {
-    const rows = parsed.invitations.map((i) => {
+  const reminder = sample ? 2 : mins("REMINDER_MINUTES", 45), close = sample ? 4 : mins("CLOSE_MINUTES", 110);
+  const run = await db.begin(async (tx) => {
+    const [r] = await tx`insert into runs (token, file_hash, mode, reminder_at, close_at)
+      values (${token()}, ${hash}, ${mode}, now() + ${reminder + " minutes"}::interval, now() + ${close + " minutes"}::interval) returning *`;
+    for (const i of parsed.invitations) {
       const c = parsed.creators.get(i.creator_id)!;
-      return {
-        run_id: r.id, position: i.position, invite_id: i.invite_id, creator_id: c.creator_id, name: c.name, email: c.email, niche: c.niche,
-        standard_fee: c.standard_fee, max_fee: c.max_fee, campaign: i.campaign, deliverables: i.deliverables, post_deadline: i.post_deadline,
-        manager_email: i.manager_email, group_key: `${i.campaign}\u0000${i.manager_email}`, current_offer: c.standard_fee, reply_alias: token().slice(0, 16).toLowerCase(),
-      };
-    });
-    const { data: inv, error: e2 } = await sb.from("invites").insert(rows).select();
-    if (e2) throw e2;
-    const msgs = (inv as InviteRow[]).map((i) => ({ run_id: r.id, invite_pk: i.id, ...outbound("offer", i) }));
-    const { error: e3 } = await sb.from("messages").insert(msgs);
-    if (e3) throw e3;
-  } catch (e) {
-    await sb.from("runs").delete().eq("id", r.id);
-    throw e;
-  }
+      const [inv] = await tx`insert into invites (run_id, position, invite_id, creator_id, name, email, niche, standard_fee, max_fee, campaign, deliverables, post_deadline, manager_email, group_key, current_offer, reply_alias)
+        values (${r.id}, ${i.position}, ${i.invite_id}, ${c.creator_id}, ${c.name}, ${c.email}, ${c.niche}, ${c.standard_fee}, ${c.max_fee}, ${i.campaign}, ${i.deliverables}, ${i.post_deadline}, ${i.manager_email}, ${i.campaign + "\u0001" + i.manager_email}, ${c.standard_fee}, ${token().slice(0, 16).toLowerCase().replace(/_/g, "x")})
+        returning *`;
+      const m = outbound("offer", toInvite(inv));
+      await tx`insert into messages (run_id, invite_pk, kind, audience, to_email, reply_to, subject, text, idempotency_key)
+        values (${r.id}, ${inv.id}, ${m.kind}, ${m.audience}, ${m.to_email}, ${m.reply_to}, ${m.subject}, ${m.text}, ${m.idempotency_key})`;
+    }
+    return r;
+  });
   await dispatch(50);
-  return { ok: true, run_id: r.id, status_url: `${baseUrl}/runs/${r.token}`, duplicate: false, invites: parsed.invitations.length };
+  return { ok: true, run_id: run.id, status_url: `${baseUrl}/runs/${run.token}`, duplicate: false, invites: parsed.invitations.length };
+}
+
+/** postgres returns DATE as a JS Date; keep it as the calendar string. */
+function toInvite(r: Record<string, unknown>): InviteRow {
+  const d = r.post_deadline instanceof Date ? r.post_deadline.toISOString().slice(0, 10) : String(r.post_deadline);
+  return { ...(r as InviteRow), post_deadline: d };
 }
 
 function outbound(kind: string, i: InviteRow, extra?: { words: string; terms: string[] }) {
@@ -83,31 +76,30 @@ function outbound(kind: string, i: InviteRow, extra?: { words: string; terms: st
   return { kind, audience: "creator", to_email: i.email, reply_to: replyAddress(i.reply_alias), ...m, idempotency_key: key };
 }
 
-const suppressScope = (run: RunRow) => (run.mode === "live" ? "brand" : run.id);
+const suppressScope = (run: { id: string; mode: string }) => (run.mode === "live" ? "brand" : run.id);
 
-async function transition(inviteId: string, make: (i: InviteRow, run: RunRow) => (Decision & { event: object; extra?: { words: string; terms: string[] } }) | null) {
-  const sb = db();
+type Made = Decision & { event: object; extra?: { words: string; terms: string[] } };
+async function transition(invitePk: string, make: (i: InviteRow) => Made | null) {
+  const db = sql();
   for (let attempt = 0; attempt < 4; attempt++) {
-    const { data: i } = await sb.from("invites").select("*").eq("id", inviteId).single();
-    const { data: run } = await sb.from("runs").select("*").eq("id", i.run_id).single();
-    const d = make(i as InviteRow, run as RunRow);
+    const [row] = await db`select * from invites where id = ${invitePk}`;
+    const [run] = await db`select id, mode from runs where id = ${row.run_id}`;
+    const i = toInvite(row);
+    const d = make(i);
     if (!d) return null;
-    const next = { ...(i as InviteRow), ...d.patch } as InviteRow;
+    const next = { ...i, ...d.patch } as InviteRow;
     const msgs = d.send.map((k) => outbound(k, next, d.extra));
-    const { data: ok, error } = await sb.rpc("apply_transition", {
-      p_invite: i.id, p_version: i.version, p_patch: d.patch, p_messages: msgs,
-      p_event: { ...d.event, rule: d.rule }, p_suppress_scope: d.suppress ? suppressScope(run as RunRow) : null,
-    });
-    if (error) throw error;
+    const [{ ok }] = await db`select apply_transition(${i.id}, ${i.version}, ${db.json(d.patch as never)}, ${db.json(msgs as never)},
+      ${db.json({ ...d.event, rule: d.rule } as never)}, ${d.suppress ? suppressScope(run as RunRow) : null}) as ok`;
     if (ok) return d;
   }
-  throw new Error(`transition conflict on invite ${inviteId}`);
+  throw new Error(`transition conflict on invite ${invitePk}`);
 }
 
-/** Interpret one stored inbound reply. Model/infra failures leave it queued for retry; they never decide for the creator. */
+/** Interpret one stored reply. Model or infrastructure failures leave it queued; they never decide for the creator. */
 export async function processInbound(inboundId: string) {
-  const sb = db();
-  const { data: m } = await sb.from("inbound").select("*").eq("id", inboundId).single();
+  const db = sql();
+  const [m] = await db`select * from inbound where id = ${inboundId}`;
   if (!m || m.status !== "received") return;
   try {
     let body: string | null = m.body;
@@ -116,16 +108,16 @@ export async function processInbound(inboundId: string) {
       if (!res.ok) throw new Error(`inbound fetch ${res.status}`);
       const j = await res.json();
       body = j.text || String(j.html ?? "").replace(/<[^>]+>/g, " ");
-      await sb.from("inbound").update({ body }).eq("id", m.id);
+      await db`update inbound set body = ${body} where id = ${m.id}`;
     }
-    const { data: inv } = await sb.from("invites").select("*").eq("id", m.invite_pk).single();
-    const { data: run } = await sb.from("runs").select("mode").eq("id", inv.run_id).single();
-    const x = await extract(body ?? "", { deliverables: inv.deliverables, currentOffer: inv.current_offer }, run!.mode === "live" && !!process.env.GEMINI_API_KEY);
-    await applyExtraction(inv.id, x, body ?? "", { kind: "inbound", inbound_id: m.id });
-    await sb.from("inbound").update({ status: "processed", error: null }).eq("id", m.id);
+    const [inv] = await db`select i.*, r.mode from invites i join runs r on r.id = i.run_id where i.id = ${m.invite_pk}`;
+    const x = await extract(body ?? "", { deliverables: inv.deliverables, currentOffer: inv.current_offer }, inv.mode === "live" && !!process.env.GEMINI_API_KEY);
+    await applyExtraction(inv.id, x, body ?? "", { inbound_id: m.id });
+    await db`update inbound set status = 'processed', error = null where id = ${m.id}`;
   } catch (e) {
     const attempts = m.attempts + 1;
-    await sb.from("inbound").update({ attempts, error: String((e as Error).message ?? e).slice(0, 500), status: attempts >= 6 ? "failed" : "received" }).eq("id", m.id);
+    await db`update inbound set attempts = ${attempts}, error = ${String((e as Error).message ?? e).slice(0, 500)},
+      status = ${attempts >= 6 ? "failed" : "received"} where id = ${m.id}`;
   }
 }
 
@@ -133,26 +125,30 @@ export async function applyExtraction(invitePk: string, x: Extraction, body: str
   return transition(invitePk, (i) => {
     const d = decide(i, x);
     if (x.intent === "opt_out") d.suppress = true; // opt-out suppresses even after closure
-    return { ...d, event: { kind: "decision", body: stripReply(body), extraction: { ...x, parser_version: PARSER_VERSION, ...meta } }, extra: { words: x.evidence || stripReply(body), terms: x.conditions.map((c) => `${c.kind} ("${c.text}")`) } };
+    return {
+      ...d,
+      event: { kind: "decision", body: stripReply(body), extraction: { ...x, parser_version: PARSER_VERSION, ...meta } },
+      extra: { words: x.evidence || stripReply(body), terms: x.conditions.map((c) => `${c.kind} ("${c.text}")`) },
+    };
   });
 }
 
 export async function dispatch(limit = 25) {
-  const sb = db();
-  const { data: claimed } = await sb.rpc("claim_messages", { p_limit: limit });
-  for (const m of claimed ?? []) {
-    const done = (patch: object) => sb.from("messages").update({ locked_until: null, ...patch }).eq("id", m.id);
+  const db = sql();
+  const claimed = await db`select * from claim_messages(${limit})`;
+  for (const m of claimed) {
+    const done = (status: string, extra: { provider_id?: string; error?: string | null; next?: Date } = {}) =>
+      db`update messages set status = ${status}, locked_until = null, provider_id = coalesce(${extra.provider_id ?? null}, provider_id),
+        error = ${extra.error ?? null}, next_attempt_at = coalesce(${extra.next ?? null}, next_attempt_at),
+        sent_at = case when ${status} in ('accepted','captured') then now() else sent_at end where id = ${m.id}`;
+    const [run] = m.run_id ? await db`select id, mode from runs where id = ${m.run_id}` : [null];
     if (m.audience === "creator") {
-      const { data: inv } = await sb.from("invites").select("status, email").eq("id", m.invite_pk).single();
-      const { data: run } = await sb.from("runs").select("id, mode").eq("id", m.run_id).single();
-      const { data: sup } = await sb.from("suppressions").select("email").eq("email", m.to_email).in("scope", [suppressScope(run as RunRow)]).maybeSingle();
-      if (sup) { await done({ status: "suppressed", error: "creator opted out" }); continue; }
-      if (inv!.status !== "OPEN" && m.kind !== "decline_polite") { await done({ status: "suppressed", error: "invite already closed" }); continue; }
-      if (run!.mode === "sample") { await done({ status: "captured", sent_at: new Date().toISOString() }); continue; }
-    } else if (m.run_id) {
-      const { data: run } = await sb.from("runs").select("mode").eq("id", m.run_id).single();
-      if (run!.mode === "sample") { await done({ status: "captured", sent_at: new Date().toISOString() }); continue; }
+      const [inv] = await db`select status from invites where id = ${m.invite_pk}`;
+      const [sup] = await db`select 1 from suppressions where email = ${m.to_email} and scope = ${suppressScope(run as RunRow)}`;
+      if (sup) { await done("suppressed", { error: "creator opted out" }); continue; }
+      if (inv.status !== "OPEN" && m.kind !== "decline_polite") { await done("suppressed", { error: "invite already closed" }); continue; }
     }
+    if (run?.mode === "sample") { await done("captured"); continue; }
     try {
       const res = await fetch("https://api.resend.com/emails", {
         method: "POST",
@@ -160,69 +156,61 @@ export async function dispatch(limit = 25) {
         body: JSON.stringify({ from: process.env.RESEND_FROM_EMAIL, to: [m.to_email], subject: m.subject, text: m.text, ...(m.reply_to ? { reply_to: m.reply_to } : {}) }),
       });
       const j = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(`${res.status} ${j.message ?? ""}`);
-      await done({ status: "accepted", provider_id: j.id, sent_at: new Date().toISOString(), error: null });
+      if (!res.ok) throw new Error(`${res.status} ${j.message ?? ""}`.trim());
+      await done("accepted", { provider_id: j.id });
     } catch (e) {
-      const fail = m.attempts >= 5;
-      await done({ status: fail ? "failed" : "queued", error: String((e as Error).message).slice(0, 300), next_attempt_at: new Date(Date.now() + 2 ** m.attempts * 15e3).toISOString() });
+      await done(m.attempts >= 5 ? "failed" : "queued", { error: String((e as Error).message).slice(0, 300), next: new Date(Date.now() + 2 ** m.attempts * 15e3) });
     }
   }
-  return claimed?.length ?? 0;
+  return claimed.length;
 }
 
-/** One worker pass: replies first (so cutoff never outruns a received reply), then timers, finalise, send. */
+/** One worker pass: replies first (so the cutoff never outruns a received reply), then timers, finalise, send. */
 export async function tick() {
-  const sb = db();
-  const { data: pending } = await sb.from("inbound").select("id").eq("status", "received").limit(25);
-  for (const p of pending ?? []) await processInbound(p.id);
-
-  const { data: runs } = await sb.from("runs").select("*").eq("status", "active");
-  const now = Date.now();
-  for (const run of (runs ?? []) as RunRow[]) {
-    const { data: inv } = await sb.from("invites").select("*").eq("run_id", run.id).eq("status", "OPEN");
-    for (const i of (inv ?? []) as InviteRow[]) {
-      const phase = now >= Date.parse(run.close_at) ? "close" : now >= Date.parse(run.reminder_at) ? "reminder" : null;
-      if (!phase) continue;
-      if (phase === "close") {
-        const { count } = await sb.from("inbound").select("id", { count: "exact", head: true }).eq("invite_pk", i.id).eq("status", "received");
-        if (count) continue; // a reply received before cutoff is still being read
-      }
-      await transition(i.id, (cur) => { const d = onTimer(cur, phase); return d && { ...d, event: { kind: "timer", body: phase } }; });
+  const db = sql();
+  for (const p of await db`select id from inbound where status = 'received' order by received_at limit 25`) await processInbound(p.id);
+  const runs = (await db`select * from runs where status = 'active'`) as unknown as RunRow[];
+  for (const run of runs) {
+    const now = Date.now();
+    const phase = now >= +run.close_at ? "close" : now >= +run.reminder_at ? "reminder" : null;
+    if (phase) {
+      const open = await db`select i.id from invites i where i.run_id = ${run.id} and i.status = 'OPEN'
+        and not (${phase} = 'close' and exists (select 1 from inbound b where b.invite_pk = i.id and b.status = 'received'))`;
+      for (const i of open) await transition(i.id, (cur) => { const d = onTimer(cur, phase); return d && { ...d, event: { kind: "timer", body: phase } }; });
     }
-    await finalize(run);
+    await finalize(run.id);
   }
   return dispatch(50);
 }
 
-export async function finalize(run: RunRow) {
-  const sb = db();
-  const { data: inv } = await sb.from("invites").select("*").eq("run_id", run.id).order("position");
-  const all = (inv ?? []) as InviteRow[];
+export async function finalize(runId: string) {
+  const db = sql();
+  const all = (await db`select * from invites where run_id = ${runId} order by position`).map(toInvite);
   if (!all.length || all.some((i) => i.status === "OPEN")) return false;
   const groups = new Map<string, InviteRow[]>();
   for (const i of all) groups.set(i.group_key, [...(groups.get(i.group_key) ?? []), i]);
   for (const [key, list] of groups) {
-    const subject = summarySubject(list[0].invite_id);
     const body = list.map((i) => reportRow(i.invite_id, i.status as FinalStatus, i.agreed_fee)).join("\n");
-    const { error } = await sb.from("summaries").insert({ run_id: run.id, group_key: key, subject, body });
-    if (error && error.code !== "23505") throw error;
-    const { data: snap } = await sb.from("summaries").select("*").eq("run_id", run.id).eq("group_key", key).single();
-    await sb.from("messages").upsert({ run_id: run.id, kind: "summary", audience: "manager", to_email: list[0].manager_email, subject: snap.subject, text: snap.body, idempotency_key: `summary:${run.id}:${key}` }, { onConflict: "idempotency_key", ignoreDuplicates: true });
+    // first writer wins; the email always carries the frozen snapshot
+    await db`insert into summaries (run_id, group_key, subject, body) values (${runId}, ${key}, ${summarySubject(list[0].invite_id)}, ${body}) on conflict do nothing`;
+    await db`insert into messages (run_id, kind, audience, to_email, subject, text, idempotency_key)
+      select run_id, 'summary', 'manager', ${list[0].manager_email}, subject, body, ${`summary:${runId}:${key}`} from summaries where run_id = ${runId} and group_key = ${key}
+      on conflict do nothing`;
   }
-  await sb.from("runs").update({ status: "complete" }).eq("id", run.id);
+  await db`update runs set status = 'complete' where id = ${runId}`;
   return true;
 }
 
 export async function runView(tok: string) {
-  const sb = db();
-  const { data: run } = await sb.from("runs").select("*").eq("token", tok).maybeSingle();
+  const db = sql();
+  const [run] = await db`select id, mode, status, reminder_at, close_at, created_at from runs where token = ${tok}`;
   if (!run) return null;
-  const [inv, msgs, evs, sums, inb] = await Promise.all([
-    sb.from("invites").select("*").eq("run_id", run.id).order("position"),
-    sb.from("messages").select("id, invite_pk, kind, audience, to_email, subject, text, status, error, created_at, sent_at").eq("run_id", run.id).order("created_at"),
-    sb.from("events").select("id, invite_pk, kind, body, extraction, rule, created_at").eq("run_id", run.id).order("created_at"),
-    sb.from("summaries").select("*").eq("run_id", run.id),
-    sb.from("inbound").select("id, invite_pk, status, error, attempts, received_at").in("invite_pk", [...new Set(((await sb.from("invites").select("id").eq("run_id", run.id)).data ?? []).map((x) => x.id))]),
+  const [invites, messages, events, summaries, inbound] = await Promise.all([
+    db`select * from invites where run_id = ${run.id} order by position`,
+    db`select id, invite_pk, kind, audience, to_email, subject, text, status, error, created_at from messages where run_id = ${run.id} order by created_at`,
+    db`select id, invite_pk, kind, body, extraction, rule, created_at from events where run_id = ${run.id} order by created_at`,
+    db`select subject, body from summaries where run_id = ${run.id}`,
+    db`select b.invite_pk, b.status, b.error from inbound b join invites i on i.id = b.invite_pk where i.run_id = ${run.id}`,
   ]);
-  return { run: { id: run.id, mode: run.mode, status: run.status, reminder_at: run.reminder_at, close_at: run.close_at, created_at: run.created_at }, invites: inv.data ?? [], messages: msgs.data ?? [], events: evs.data ?? [], summaries: sums.data ?? [], inbound: inb.data ?? [] };
+  return { run: { mode: run.mode, status: run.status, reminder_at: run.reminder_at, close_at: run.close_at, created_at: run.created_at }, invites: invites.map(toInvite), messages, events, summaries, inbound };
 }
