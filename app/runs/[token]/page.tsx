@@ -50,6 +50,7 @@ export default function RunPage({ params }: { params: Promise<{ token: string }>
       {sample && <p className="note small">Sample campaign: emails are captured here and never sent. Play each creator's reply from their detail panel.</p>}
       {failed.length > 0 && <p className="alert small" role="status">{failed.length} email{failed.length === 1 ? "" : "s"} could not be delivered: {failed.map((m) => `${m.subject} to ${m.to_email} (${MSG[m.status]})`).join("; ")}. These are delivery problems, not creator decisions.</p>}
 
+      <div className="checker" aria-hidden="true" />
       <dl className="kpis" aria-label="Campaign totals">
         <div><dt>Confirmed</dt><dd className="num">{count("CONFIRMED")} <span>of {inv.length}</span></dd></div>
         <div><dt>Committed fees</dt><dd className="num">{inr(committed)}</dd></div>
@@ -173,17 +174,17 @@ function Feedback({ ev, token, reload }: { ev: Ev; token: string; reload: () => 
 const css = `
 .run{display:grid;gap:var(--s5);padding-top:var(--s4)}
 .title{display:flex;flex-wrap:wrap;gap:var(--s4);justify-content:space-between;align-items:flex-end}
-.kpis{display:grid;grid-template-columns:repeat(2,1fr);margin:0;background:var(--surface);border:1px solid var(--border);border-radius:var(--r)}
-.kpis div{padding:var(--s4) var(--s5);border-top:1px solid var(--rule)}
+.kpis{display:grid;grid-template-columns:repeat(2,1fr);margin:0;background:var(--pink);border:3px solid var(--maroon);border-radius:var(--r);overflow:hidden}
+.kpis div{padding:var(--s4) var(--s5);border-top:2px solid var(--maroon)}
 .kpis div:nth-child(-n+2){border-top:0}
-.kpis dt{font-size:14px;color:var(--muted)} .kpis dd{margin:var(--s1) 0 0;font-size:24px;font-weight:600} .kpis dd span{font-size:14px;font-weight:400;color:var(--muted)}
-.kpis div:nth-child(1) dd{color:var(--accent-ink)} .kpis div:nth-child(3) dd{color:var(--amber)}
-@media(min-width:1024px){.kpis{grid-template-columns:repeat(6,1fr)}.kpis div{border-top:0;border-left:1px solid var(--rule)}.kpis div:first-child{border-left:0}}
+.kpis dt{font-size:14px;font-weight:700} .kpis dd{margin:var(--s1) 0 0;font:400 32px/1.1 var(--display)} .kpis dd span{font-size:14px;font-weight:400;color:var(--muted)}
+.kpis div:nth-child(1){background:var(--green);color:var(--lime)} .kpis div:nth-child(1) dd,.kpis div:nth-child(1) dd span{color:var(--lime)} .kpis div:nth-child(3){background:var(--lime)}
+@media(min-width:1024px){.kpis{grid-template-columns:repeat(6,1fr)}.kpis div{border-top:0;border-left:2px solid var(--maroon)}.kpis div:first-child{border-left:0}}
 .grid{display:grid;gap:var(--s5);align-items:start}
 @media(min-width:1024px){.grid.has-detail{grid-template-columns:minmax(0,1fr) 400px}.detail{position:sticky;top:var(--s4);max-height:calc(100vh - 32px);overflow:auto}}
 .roster{display:grid;gap:var(--s3)}
 .tablewrap{padding:0;overflow-x:auto}
-tr.sel td{background:var(--accent-tint)}
+tr.sel td{background:var(--lime)}
 .linkbtn{background:none;border:0;padding:0;font:inherit;font-weight:600;color:var(--accent-ink);text-decoration:underline;text-underline-offset:3px;cursor:pointer;min-height:44px;min-width:44px;text-align:left}
 .detail{display:grid;gap:var(--s4)}
 .row{display:flex;gap:var(--s3);justify-content:space-between;align-items:center;flex-wrap:wrap}
@@ -191,8 +192,8 @@ tr.sel td{background:var(--accent-tint)}
 .facts dt{font-size:13px;color:var(--muted)} .facts dd{margin:0;font-weight:600}
 .h3{font:600 15px var(--sans);margin:0}
 .thread{list-style:none;margin:0;padding:0;display:grid;gap:var(--s3)}
-.thread li{padding:var(--s3);background:var(--raised);border-radius:6px;display:grid;gap:var(--s1)}
-.thread li.in{background:var(--surface);border:1px solid var(--border)}
+.thread li{padding:var(--s3);background:var(--raised);border-radius:14px;display:grid;gap:var(--s1)}
+.thread li.in{background:var(--pink);border:2px solid var(--maroon)}
 .thread summary{cursor:pointer;font-weight:600;min-height:32px;display:flex;align-items:center}
 q{font-style:normal;font-weight:600}
 pre.plain{font:15px/1.6 var(--sans);white-space:pre-wrap;margin:var(--s2) 0 0;overflow-wrap:anywhere}

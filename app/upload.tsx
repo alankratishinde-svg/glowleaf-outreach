@@ -63,7 +63,7 @@ export default function Upload() {
           </div>
         </section>
       )}
-      <style>{`.alt{display:flex;flex-wrap:wrap;gap:var(--s4);align-items:center;justify-content:space-between;padding:var(--s5);background:var(--raised);border-radius:var(--r)}`}</style>
+      <style>{`.alt{display:flex;flex-wrap:wrap;gap:var(--s4);align-items:center;justify-content:space-between;padding:var(--s5);background:var(--pink);border:3px solid var(--maroon);border-radius:var(--r)}`}</style>
     </div>
   );
 }
