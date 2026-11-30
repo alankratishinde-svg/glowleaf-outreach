@@ -19,6 +19,7 @@ export function stripReply(body: string): string {
     if (/^\s*>/.test(l)) continue;
     if (/^\s*On .+wrote:\s*$/i.test(l) || /^-{2,}\s*(Original Message|Forwarded)/i.test(l) || /^\s*From:\s.+/i.test(l)) break;
     if (/^\s*(--|__)\s*$/.test(l) || /^\s*Sent from my /i.test(l)) break;
+    if (/^\s*(kind(s)?\s+regards|warm\s+regards|best\s+regards|regards|best|thanks|thank you|cheers|sincerely|warmly)\s*[,.!]*\s*$/i.test(l)) break;
     out.push(l);
   }
   return out.join("\n").trim();
@@ -35,6 +36,7 @@ export function amounts(t: string): number[] {
     if (unit === "k" || unit === "thousand") n *= 1000;
     else if (unit) n *= 100000;
     if (!m[1] && !unit && n < 1000) continue;
+    if (!m[1] && !unit && m[2].replace(/\D/g, "").length >= 9) continue; // phone numbers, not fees
     if (Number.isInteger(n)) found.push(n);
   }
   return found;

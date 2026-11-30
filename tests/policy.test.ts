@@ -81,3 +81,11 @@ describe("invariants over generated cases", () => {
     }
   });
 });
+
+describe("live regressions", () => {
+  it("signature with a phone number is not a fee", () => {
+    const r = ruleExtract("Yes\n\n\nKinds Regards,\nAlankrati Shinde\n*Contact : 7067516881*").x;
+    expect([r.intent, r.amount]).toEqual(["accept", null]);
+    expect(play(["Could you do 12k?", "Yes\n\nRegards,\nA\n9876543210"]).fee).toBe(12000);
+  });
+});
