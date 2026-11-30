@@ -13,9 +13,11 @@ export async function POST(req: Request) {
   const raw = await req.text();
   let evt: Evt;
   try {
-    evt = new Webhook(process.env.RESEND_WEBHOOK_SECRET!).verify(raw, {
+    // svix 2.x verify() throws on a bad signature and returns nothing, so parse the verified body ourselves
+    new Webhook(process.env.RESEND_WEBHOOK_SECRET!).verify(raw, {
       "svix-id": req.headers.get("svix-id") ?? "", "svix-timestamp": req.headers.get("svix-timestamp") ?? "", "svix-signature": req.headers.get("svix-signature") ?? "",
-    }) as unknown as Evt;
+    });
+    evt = JSON.parse(raw) as Evt;
   } catch { return new Response("invalid signature", { status: 401 }); }
   const db = sql();
   if (STATUS[evt.type]) {
