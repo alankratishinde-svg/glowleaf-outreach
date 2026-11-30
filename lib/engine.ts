@@ -73,7 +73,7 @@ function outbound(kind: string, i: InviteRow, extra?: { words: string; terms: st
   }
   const m = creatorEmail(kind as Parameters<typeof creatorEmail>[0], i);
   const key = kind === "counter" ? `counter:${i.id}:${i.offer_version}` : `${kind}:${i.id}`;
-  return { kind, audience: "creator", to_email: i.email, reply_to: replyAddress(i.reply_alias), ...m, idempotency_key: key };
+  return { kind, audience: "creator", to_email: i.email, reply_to: process.env.RESEND_INBOUND_DOMAIN ? replyAddress(i.reply_alias) : null, ...m, idempotency_key: key };
 }
 
 const suppressScope = (run: { id: string; mode: string }) => (run.mode === "live" ? "brand" : run.id);
@@ -111,7 +111,7 @@ export async function processInbound(inboundId: string) {
       await db`update inbound set body = ${body} where id = ${m.id}`;
     }
     const [inv] = await db`select i.*, r.mode from invites i join runs r on r.id = i.run_id where i.id = ${m.invite_pk}`;
-    const x = await extract(body ?? "", { deliverables: inv.deliverables, currentOffer: inv.current_offer }, inv.mode === "live" && !!process.env.GEMINI_API_KEY);
+    const x = await extract(body ?? "", { deliverables: inv.deliverables, currentOffer: inv.current_offer }, inv.mode === "live" && !!process.env.OPENROUTER_API_KEY);
     await applyExtraction(inv.id, x, body ?? "", { inbound_id: m.id });
     await db`update inbound set status = 'processed', error = null where id = ${m.id}`;
   } catch (e) {

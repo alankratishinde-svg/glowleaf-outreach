@@ -2,7 +2,7 @@
 
 Upload an Excel creator roster. Glowleaf emails each invited creator their standard fee, reads replies, negotiates inside each approved ceiling, escalates terms outside the brief to the manager, and sends the manager one plain-text summary once every invitation is settled.
 
-Stack: Next.js 15 (TypeScript) on Vercel · Neon Postgres (`postgres` driver) + GitHub Actions scheduled worker · Resend (send + receive) · Gemini structured extraction (validated server-side; deterministic rules decide).
+Stack: Next.js 15 (TypeScript) on Vercel · Neon Postgres (`postgres` driver) + GitHub Actions scheduled worker · Resend (send + receive) · Gemini via OpenRouter, Google providers only (validated server-side; deterministic rules decide).
 
 ## Public interfaces
 
