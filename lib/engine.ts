@@ -153,7 +153,7 @@ export async function dispatch(limit = 25) {
       const res = await fetch("https://api.resend.com/emails", {
         signal: AbortSignal.timeout(15_000),
         method: "POST",
-        headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, "Content-Type": "application/json", "Idempotency-Key": m.idempotency_key },
+        headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, "Content-Type": "application/json", "Idempotency-Key": encodeURIComponent(m.idempotency_key).slice(0, 256) },
         body: JSON.stringify({ from: process.env.RESEND_FROM_EMAIL, to: [m.to_email], subject: m.subject, text: m.text, ...(m.reply_to ? { reply_to: m.reply_to } : {}) }),
       });
       const j = await res.json().catch(() => ({}));
