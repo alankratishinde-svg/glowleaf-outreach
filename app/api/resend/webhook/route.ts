@@ -34,7 +34,7 @@ export async function POST(req: Request) {
   const error = status === "ignored" ? (inv ? "sender does not match invited creator" : "unknown reply address") : null;
   const [row] = await db`insert into inbound (provider_event_id, email_id, invite_pk, from_email, to_email, subject, status, error)
     values (${req.headers.get("svix-id")}, ${evt.data.email_id}, ${inv?.id ?? null}, ${from}, ${(evt.data.to ?? []).join(",")}, ${evt.data.subject ?? ""}, ${status}, ${error})
-    on conflict (provider_event_id) do nothing returning id`;
+    on conflict do nothing returning id`;
   if (row && status === "received") await processInbound(row.id);
   return Response.json({ ok: true });
 }
