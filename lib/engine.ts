@@ -104,7 +104,7 @@ export async function processInbound(inboundId: string) {
   try {
     let body: string | null = m.body;
     if (!body && m.email_id) {
-      const res = await fetch(`https://api.resend.com/emails/receiving/${m.email_id}`, { headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}` } });
+      const res = await fetch(`https://api.resend.com/emails/receiving/${m.email_id}`, { signal: AbortSignal.timeout(15_000), headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}` } });
       if (!res.ok) throw new Error(`inbound fetch ${res.status}`);
       const j = await res.json();
       body = j.text || String(j.html ?? "").replace(/<[^>]+>/g, " ");
@@ -151,6 +151,7 @@ export async function dispatch(limit = 25) {
     if (run?.mode === "sample") { await done("captured"); continue; }
     try {
       const res = await fetch("https://api.resend.com/emails", {
+        signal: AbortSignal.timeout(15_000),
         method: "POST",
         headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, "Content-Type": "application/json", "Idempotency-Key": m.idempotency_key },
         body: JSON.stringify({ from: process.env.RESEND_FROM_EMAIL, to: [m.to_email], subject: m.subject, text: m.text, ...(m.reply_to ? { reply_to: m.reply_to } : {}) }),
