@@ -75,10 +75,10 @@ Status is recorded honestly; "blocked" means a credential or step outside the co
 
 | Criterion | Evidence | Status |
 | --- | --- | --- |
-| Link opens | Production URL, signed-out browser reaches upload form | pending deploy |
-| New case tests | Live round trip with real inboxes | blocked: Resend domain + keys |
+| Link opens | https://glowleaf-outreach-one.vercel.app returns 200 signed out; upload form and sample run work | pass |
+| New case tests | Live round trip on production 2026-11-30: real offer → creator replied "Could you do 12k more?" → counter at 12000 delivered → "Yes" → CONFIRMED 12000 → `[INV-001] Creator outreach summary` delivered. Found and fixed 3 live bugs (svix verify return, signature phone number read as fee, control character in idempotency header). | partial: works for the Resend account inbox; arbitrary grader inboxes blocked until a sending domain is verified |
 | Expected outputs | `tests/policy.test.ts` and `scripts/acceptance.mjs` (HTTP, real Neon DB, captured mail): exact 8 rows, both subjects, 36000 committed, concurrent replay unchanged | pass (local build + Neon, 2026-11-28) |
 | Exceptions | `tests/workbook.test.ts` field-level errors; boundary and compound-reply tests | pass (local) |
 | Own-voice demo | Student-recorded | student |
 | Public GitHub | This repository | pass |
-| Vercel | Production deploy of the same commit | pending |
+| Vercel | Production auto-deploys from `main` via the Vercel Git integration | pass |
