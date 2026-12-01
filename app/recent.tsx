@@ -18,7 +18,7 @@ export default function Recent() {
   if (!list) return null;
   return (
     <section aria-labelledby="recent-h" className="recent">
-      <h2 id="recent-h">Your campaigns</h2>
+      <h2 id="recent-h">Recent campaigns</h2>
       {list.length === 0 ? (
         <p className="muted small">Rosters you upload in this browser appear here, so you can reopen their campaign pages. Links are private and are not shared with anyone else.</p>
       ) : (

@@ -7,6 +7,7 @@ export function Nav() {
   return (
     <nav className="nav" aria-label="Main">
       <a href="/" aria-current={path === "/" ? "page" : undefined}>Upload roster</a>
+      <a href="/campaigns" aria-current={path === "/campaigns" || path.startsWith("/runs/") ? "page" : undefined}>Your campaigns</a>
       <a href="/glowleaf-template.xlsx" download>Template</a>
     </nav>
   );
