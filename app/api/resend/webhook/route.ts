@@ -1,6 +1,6 @@
 import { Webhook } from "svix";
 import { sql } from "../../../../lib/db";
-import { dispatch, processInbound } from "../../../../lib/engine";
+import { processInbound, tick } from "../../../../lib/engine";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -35,7 +35,7 @@ export async function POST(req: Request) {
   const [row] = await db`insert into inbound (provider_event_id, email_id, invite_pk, from_email, to_email, subject, status, error)
     values (${req.headers.get("svix-id")}, ${evt.data.email_id}, ${inv?.id ?? null}, ${from}, ${(evt.data.to ?? []).join(",")}, ${evt.data.subject ?? ""}, ${status}, ${error})
     on conflict do nothing returning id`;
-  // answer the creator now instead of waiting for the next scheduled worker run
-  if (row && status === "received") { await processInbound(row.id); await dispatch(10); }
+  // answer now and send the summary if this reply settled the last invite, instead of waiting for the scheduler
+  if (row && status === "received") { await processInbound(row.id); await tick(); }
   return Response.json({ ok: true });
 }
