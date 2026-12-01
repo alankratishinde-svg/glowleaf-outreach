@@ -108,3 +108,16 @@ describe("review regression: creator names a fee above the ceiling", () => {
     expect([r.status, r.fee, r.sent]).toEqual(["DECLINED", null, ["max_counter", "decline_polite"]]);
   });
 });
+
+describe("live regression: Gmail reply with wrapped quote header", () => {
+  const reply = "I want more price\n\nOn Tue, 1 Dec 2026 at 12:20, Glowleaf <alankrati_shinde@pg27.mesaschool.co>\nwrote:\n\n> Hi, Fee: INR 10000";
+  it("drops the quoted header and never reads the year as a fee", () => {
+    expect(stripReply(reply)).toBe("I want more price");
+    const r = ruleExtract(reply).x;
+    expect([r.intent, r.amount]).toEqual(["unclear", null]);
+    expect(play([reply]).sent).toEqual(["clarification"]);
+  });
+  it("a bare year is not a fee, but a rupee amount is", () => {
+    expect(ruleExtract("Posting by 2026 works, could you do ₹2,500?").x.amount).toBe(2500);
+  });
+});
