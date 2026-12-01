@@ -1,5 +1,6 @@
 "use client";
 import { use, useCallback, useEffect, useState } from "react";
+import { remember } from "../../recent";
 
 type Invite = { id: string; invite_id: string; name: string; email: string; deliverables: string; campaign: string; post_deadline: string; manager_email: string; status: string; stage: string; standard_fee: number; max_fee: number; current_offer: number | null; agreed_fee: number | null; reason: string | null; rule: string | null; consent_event: string | null; last_activity: string; reminder_sent: boolean; clarification_sent: boolean; max_counter_sent: boolean };
 type Msg = { id: string; invite_pk: string | null; kind: string; audience: string; to_email: string; subject: string; text: string; status: string; error: string | null; created_at: string };
@@ -20,7 +21,11 @@ export default function RunPage({ params }: { params: Promise<{ token: string }>
   const load = useCallback(async () => {
     const r = await fetch(`/api/runs/${token}`, { cache: "no-store" });
     if (r.status === 404) return setMissing(true);
-    if (r.ok) setV(await r.json());
+    if (r.ok) {
+      const j: View = await r.json();
+      setV(j);
+      remember({ token, title: [...new Set(j.invites.map((i) => i.campaign))].join(", ") || "Campaign", invites: j.invites.length, mode: j.run.mode, at: String(j.run.created_at) });
+    }
   }, [token]);
   useEffect(() => { load(); const t = setInterval(load, 5000); return () => clearInterval(t); }, [load]);
 

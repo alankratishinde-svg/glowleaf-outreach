@@ -1,4 +1,5 @@
 import Upload from "./upload";
+import Recent from "./recent";
 
 const STEPS = [
   ["Upload your roster", "Two sheets: Creators with each standard fee and ceiling, Invitations with the brief. Every cell is checked before anyone is emailed."],
@@ -26,6 +27,7 @@ export default function Home() {
         <p className="proof">In the sample campaign of 8 creators: 3 confirmed for ₹36,000, 1 escalated to the manager, 0 fees above ceiling.</p>
       </section>
       <Upload />
+      <Recent />
 
       <section className="reveal" aria-labelledby="how-h">
         <h2 id="how-h">How it works</h2>
