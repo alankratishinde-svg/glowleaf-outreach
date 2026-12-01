@@ -9,7 +9,8 @@ export async function POST(req: Request) {
   try { form = await req.formData(); } catch {
     return Response.json({ ok: false, errors: [{ sheet: "(request)", row: null, column: null, problem: "Expected multipart/form-data with a field named file", fix: "POST the workbook as form field `file`" }] }, { status: 400 });
   }
-  const file = form.get("file");
+  // brief names the field `file`; any single uploaded file is accepted so a differently named field still works
+  const file = form.get("file") ?? [...form.values()].find((v) => v instanceof File) ?? null;
   if (!(file instanceof File) || file.size === 0)
     return Response.json({ ok: false, errors: [{ sheet: "(request)", row: null, column: "file", problem: "No file uploaded", fix: "Choose the creator roster .xlsx" }] }, { status: 400 });
   if (file.size > 5_000_000)
