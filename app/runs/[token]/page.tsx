@@ -33,6 +33,9 @@ export default function RunPage({ params }: { params: Promise<{ token: string }>
   const current = inv.find((i) => i.id === sel) ?? null;
   const sample = v.run.mode === "sample";
   const campaigns = [...new Set(inv.map((i) => i.campaign))].join(", ");
+  // "sent" only once the provider accepted every summary email
+  const sums = v.messages.filter((m) => m.kind === "summary");
+  const summarySent = sums.length > 0 && sums.every((m) => ["accepted", "delivered"].includes(m.status));
   const failed = v.messages.filter((m) => m.status === "failed" || m.status === "bounced");
 
   return (
@@ -42,7 +45,10 @@ export default function RunPage({ params }: { params: Promise<{ token: string }>
           <h1>{campaigns}</h1>
           <p className="sub">
             {inv.length} invitation{inv.length === 1 ? "" : "s"} · started {time(v.run.created_at)} ·{" "}
-            {v.run.status === "complete" ? "complete, summary sent to " + [...new Set(inv.map((i) => i.manager_email))].join(", ") : `reminders at ${time(v.run.reminder_at)}, closes ${time(v.run.close_at)}`}
+            {v.run.status !== "complete" ? `reminders at ${time(v.run.reminder_at)}, closes ${time(v.run.close_at)}`
+              : sample ? <>summary captured — <a href="#report">view report</a></>
+              : summarySent ? `summary sent to ${[...new Set(inv.map((i) => i.manager_email))].join(", ")}`
+              : <>summary ready, email not yet accepted by the provider — <a href="#report">view report</a></>}
           </p>
         </div>
         {sample && <SampleClock token={token} done={v.run.status === "complete"} onDone={load} />}
@@ -93,7 +99,7 @@ function Summary({ v }: { v: View }) {
     <div className="panel small muted">The manager summary is sent once every invitation is confirmed, declined, escalated or closed without response. {v.invites.filter((i) => i.status === "OPEN").length} still open.</div>
   );
   return (<>{v.summaries.map((s) => (
-    <section key={s.subject} className="panel stack" aria-label="Manager summary">
+    <section key={s.subject} id="report" className="panel stack" aria-label="Manager summary">
       <div className="row"><h2>{s.subject}</h2><a className="btn ghost small" download="creator-outreach-summary.txt" href={`data:text/plain;charset=utf-8,${encodeURIComponent(s.body)}`}>Download report</a></div>
       <pre className="plain num">{s.body}</pre>
     </section>))}</>);

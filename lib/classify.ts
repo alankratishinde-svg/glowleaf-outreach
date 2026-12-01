@@ -71,14 +71,14 @@ export function ruleExtract(reply: string): { x: Extraction; sure: boolean } {
   const distinct = [...new Set(own)];
   const amount = distinct.length === 1 ? distinct[0] : null;
   const yes = /\b(yes|agreed?|agree|confirm(ed)?|deal|works for me|sounds good|happy to|accept(ed)?|okay|ok)\b/i.test(t) || /\boffer works\b/i.test(lc);
-  const ask = /\b(could you|can you|would you|charge|rate|fee is|come down|final|need|want|how about|i'?d do|my price)\b|\?/i.test(t);
+  const ask = /\b(could you|can you|would you|charge|rate|fee is|come down|final|need|want|how about|i'?d do|my price|my (fee|rate)|quote)\b|\?/i.test(t);
   const conditional = /\b(if|provided|only if|as long as|subject to|depends)\b/i.test(t);
   const hedge = /\b(maybe|not sure|unsure|depends|think about|let me check|perhaps|might)\b/i.test(t);
 
   if (distinct.length > 1) return { x: { ...base, intent: "unclear", amount: null }, sure: false };
   if (hedge && !amount) return { x: { ...base, intent: "unclear", amount: null }, sure: true };
   if (yes && !ask && !hedge && !conditional) return { x: { ...base, intent: "accept", amount }, sure: base.conditions.length === 0 };
-  if (amount !== null && ask && !yes) return { x: { ...base, intent: "request", amount }, sure: base.conditions.length === 0 && !conditional };
+  if (amount !== null && ask) return { x: { ...base, intent: "request", amount }, sure: base.conditions.length === 0 && !conditional };
   if (yes && conditional) return { x: { ...base, intent: "accept", amount }, sure: false };
   return { x: { ...base, intent: "unclear", amount }, sure: false };
 }

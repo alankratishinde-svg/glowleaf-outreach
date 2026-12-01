@@ -89,3 +89,22 @@ describe("live regressions", () => {
     expect(play(["Could you do 12k?", "Yes\n\nRegards,\nA\n9876543210"]).fee).toBe(12000);
   });
 });
+
+describe("review regression: creator names a fee above the ceiling", () => {
+  const ask17 = "Yes, the date works for me. Could you do ₹17,000 for the Reel and Stories?";
+  const again17 = "My fee for this campaign is ₹17,000.";
+  it("first message is a fee request, not unclear: one ₹14,000 counter", () => {
+    expect(ruleExtract(ask17).x).toMatchObject({ intent: "request", amount: 17000 });
+    const r = play([ask17]);
+    expect([r.status, r.s.current_offer, r.sent]).toEqual(["OPEN", 14000, ["max_counter"]]);
+  });
+  it("then acceptance confirms ₹14,000", () => {
+    const r = play([ask17, "Yes, I agree to ₹14,000."]);
+    expect([r.status, r.fee, r.sent]).toEqual(["CONFIRMED", 14000, ["max_counter"]]);
+  });
+  it("then insisting on ₹17,000 declines politely", () => {
+    expect(ruleExtract(again17).x).toMatchObject({ intent: "request", amount: 17000 });
+    const r = play([ask17, again17]);
+    expect([r.status, r.fee, r.sent]).toEqual(["DECLINED", null, ["max_counter", "decline_polite"]]);
+  });
+});
