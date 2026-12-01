@@ -24,8 +24,15 @@ export default function RunPage({ params }: { params: Promise<{ token: string }>
   }, [token]);
   useEffect(() => { load(); const t = setInterval(load, 5000); return () => clearInterval(t); }, [load]);
 
-  if (missing) return <p className="alert">This campaign link is not valid. Check the address, or upload the roster again.</p>;
-  if (!v) return <p className="muted" aria-live="polite">Loading campaign…</p>;
+  if (missing) return <section className="stack" style={{ maxWidth: 680 }}><h1>Campaign not found</h1><p className="alert">This campaign link is not valid. Campaign links are long and private, so copy the whole address, or upload the roster again.</p><p><a className="btn" href="/">Upload creator roster</a></p></section>;
+  if (!v) return (
+    <div aria-busy="true" aria-label="Loading campaign" style={{ display: "grid", gap: 16, paddingTop: 16 }}>
+      <div className="skel" style={{ height: 48, width: "min(480px, 80%)" }} />
+      <div className="skel" style={{ height: 32 }} />
+      <div className="skel" style={{ height: 96 }} />
+      {[0, 1, 2, 3, 4].map((k) => <div key={k} className="skel" style={{ height: 56 }} />)}
+    </div>
+  );
 
   const inv = v.invites;
   const count = (s: string) => inv.filter((i) => i.status === s).length;
@@ -46,9 +53,9 @@ export default function RunPage({ params }: { params: Promise<{ token: string }>
           <p className="sub">
             {inv.length} invitation{inv.length === 1 ? "" : "s"} · started {time(v.run.created_at)} ·{" "}
             {v.run.status !== "complete" ? `reminders at ${time(v.run.reminder_at)}, closes ${time(v.run.close_at)}`
-              : sample ? <>summary captured — <a href="#report">view report</a></>
+              : sample ? <>summary captured. <a href="#report">View report</a></>
               : summarySent ? `summary sent to ${[...new Set(inv.map((i) => i.manager_email))].join(", ")}`
-              : <>summary ready, email not yet accepted by the provider — <a href="#report">view report</a></>}
+              : <>summary ready, email not yet accepted by the provider. <a href="#report">View report</a></>}
           </p>
         </div>
         {sample && <SampleClock token={token} done={v.run.status === "complete"} onDone={load} />}
@@ -183,26 +190,26 @@ const css = `
 .kpis{display:grid;grid-template-columns:repeat(2,1fr);margin:0;background:var(--pink);border:3px solid var(--maroon);border-radius:var(--r);overflow:hidden}
 .kpis div{padding:var(--s4) var(--s5);border-top:2px solid var(--maroon)}
 .kpis div:nth-child(-n+2){border-top:0}
-.kpis dt{font-size:14px;font-weight:700} .kpis dd{margin:var(--s1) 0 0;font:400 32px/1.1 var(--display)} .kpis dd span{font-size:14px;font-weight:400;color:var(--muted)}
+.kpis dt{font:400 14px/20px var(--display)} .kpis dd{margin:var(--s1) 0 0;font:400 30px/36px var(--display)} .kpis dd span{font-size:14px;font-weight:400;color:var(--muted)}
 .kpis div:nth-child(1){background:var(--green);color:var(--lime)} .kpis div:nth-child(1) dd,.kpis div:nth-child(1) dd span{color:var(--lime)} .kpis div:nth-child(3){background:var(--lime)}
 @media(min-width:1024px){.kpis{grid-template-columns:repeat(6,1fr)}.kpis div{border-top:0;border-left:2px solid var(--maroon)}.kpis div:first-child{border-left:0}}
 .grid{display:grid;gap:var(--s5);align-items:start}
 @media(min-width:1024px){.grid.has-detail{grid-template-columns:minmax(0,1fr) 400px}.detail{position:sticky;top:var(--s4);max-height:calc(100vh - 32px);overflow:auto}}
 .roster{display:grid;gap:var(--s3)}
-.tablewrap{padding:0;overflow-x:auto}
+.tablewrap{padding:var(--s2);overflow-x:auto} tr.sel td:first-child{border-radius:var(--r-in) 0 0 var(--r-in)} tr.sel td:last-child{border-radius:0 var(--r-in) var(--r-in) 0}
 tr.sel td{background:var(--lime)}
-.linkbtn{background:none;border:0;padding:0;font:inherit;font-weight:600;color:var(--accent-ink);text-decoration:underline;text-underline-offset:3px;cursor:pointer;min-height:44px;min-width:44px;text-align:left}
+.linkbtn{background:none;border:0;padding:0;font:inherit;font-family:var(--display);color:var(--accent-ink);text-decoration:underline;text-underline-offset:3px;cursor:pointer;min-height:44px;min-width:44px;text-align:left}
 .detail{display:grid;gap:var(--s4)}
 .row{display:flex;gap:var(--s3);justify-content:space-between;align-items:center;flex-wrap:wrap}
 .facts{display:grid;grid-template-columns:1fr 1fr;gap:var(--s3);margin:0}
-.facts dt{font-size:13px;color:var(--muted)} .facts dd{margin:0;font-weight:600}
-.h3{font:600 15px var(--sans);margin:0}
+.facts dt{font-size:14px;line-height:20px;color:var(--muted)} .facts dd{margin:0;font-family:var(--display)}
+.h3{font:400 18px/28px var(--display);margin:0}
 .thread{list-style:none;margin:0;padding:0;display:grid;gap:var(--s3)}
-.thread li{padding:var(--s3);background:var(--raised);border-radius:14px;display:grid;gap:var(--s1)}
+.thread li{padding:var(--s3);background:var(--raised);border-radius:var(--r-in);display:grid;gap:var(--s1)}
 .thread li.in{background:var(--pink);border:2px solid var(--maroon)}
-.thread summary{cursor:pointer;font-weight:600;min-height:32px;display:flex;align-items:center}
-q{font-style:normal;font-weight:600}
-pre.plain{font:15px/1.6 var(--sans);white-space:pre-wrap;margin:var(--s2) 0 0;overflow-wrap:anywhere}
+.thread summary{cursor:pointer;font-family:var(--display);min-height:32px;display:flex;align-items:center}
+q{font-style:normal;font-family:var(--display)}
+pre.plain{font:16px/24px var(--sans);white-space:pre-wrap;margin:var(--s2) 0 0;overflow-wrap:anywhere}
 .clock{display:flex;gap:var(--s2);flex-wrap:wrap}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:var(--s3)}
 .fb{padding-top:var(--s2)}

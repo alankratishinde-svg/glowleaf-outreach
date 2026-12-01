@@ -35,15 +35,15 @@ export default function Upload() {
           <input id="file" name="file" type="file" required accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" aria-describedby="file-hint" />
           <span id="file-hint" className="hint">Two sheets, Creators and Invitations, with the headers in the <a href="/glowleaf-template.xlsx" download>Glowleaf template</a>. The whole file is checked before any creator is emailed.</span>
         </div>
-        <div><button className="btn" disabled={!!busy}>{busy === "live" ? "Checking roster…" : "Upload and start outreach"}</button></div>
+        <div><button className="btn" disabled={!!busy}>{busy === "live" ? "Checking roster…" : "Upload creator roster"}</button></div>
       </form>
 
       <div className="alt">
         <div>
-          <h2>Try the sample campaign</h2>
+          <h2 className="title-3">Or try the sample campaign</h2>
           <p className="sub small">Eight example creators, captured mail only: nothing leaves Glowleaf, and you play each creator's reply.</p>
         </div>
-        <button className="btn ghost" type="button" onClick={sample} disabled={!!busy}>{busy === "sample" ? "Starting…" : "Run sample campaign"}</button>
+        <button className="btn ghost small" type="button" onClick={sample} disabled={!!busy}>{busy === "sample" ? "Starting…" : "Run sample campaign"}</button>
       </div>
 
       {fail && <p className="alert" role="alert">{fail}</p>}
@@ -63,7 +63,7 @@ export default function Upload() {
           </div>
         </section>
       )}
-      <style>{`.alt{display:flex;flex-wrap:wrap;gap:var(--s4);align-items:center;justify-content:space-between;padding:var(--s5);background:var(--pink);border:3px solid var(--maroon);border-radius:var(--r)}`}</style>
+      <style>{`.alt{display:flex;flex-wrap:wrap;gap:var(--s4);align-items:center;justify-content:space-between;padding:0 var(--s5)}`}</style>
     </div>
   );
 }
