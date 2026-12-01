@@ -17,6 +17,8 @@ const TAGLINE = "Every creator answered. Every rupee inside the budget you set."
 
 export default function Home() {
   return (
+    <div className="page">
+    <aside className="art" aria-hidden="true"><img src="/skincare-illustration.webp" alt="" width={736} height={981} /></aside>
     <div className="home">
       <section className="intro">
         <h1>Upload creator roster</h1>
@@ -43,8 +45,12 @@ export default function Home() {
         <h2>Ready when your roster is</h2>
         <p><a className="btn" href="#file">Upload creator roster</a></p>
       </section>
+      </div>
       <style>{`
-.home{display:grid;gap:var(--s8);padding-top:var(--s5);max-width:880px}
+.page{display:grid;gap:var(--s7)}
+.art{display:none}
+@media(min-width:1100px){.page{grid-template-columns:minmax(0,720px) minmax(0,1fr);gap:var(--s5)}.art{display:block;grid-column:2;grid-row:1;position:sticky;top:0;align-self:start;margin-right:calc((min(100vw,1264px) - 100vw)/2 - var(--gutter));margin-top:calc(-1 * var(--s6))}.art img{display:block;width:100%;height:auto;max-height:100vh;object-fit:contain;mix-blend-mode:multiply;-webkit-mask-image:radial-gradient(closest-side,#000 92%,transparent);mask-image:radial-gradient(closest-side,#000 92%,transparent)}}
+.home{display:grid;gap:var(--s8);padding-top:var(--s5);grid-column:1;grid-row:1}
 .intro{display:grid;gap:var(--s3)}
 .proof{margin:0;font:400 14px/20px var(--display);color:var(--accent-ink);background:var(--accent-tint);border:2px solid var(--green);border-radius:999px;padding:var(--s2) var(--s4);justify-self:start}
 .steps{list-style:none;margin:var(--s5) 0 0;padding:0;display:grid;gap:var(--s4)}
