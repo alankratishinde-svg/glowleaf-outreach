@@ -157,10 +157,13 @@ export async function dispatch(limit = 25) {
         body: JSON.stringify({ from: process.env.RESEND_FROM_EMAIL, to: [m.to_email], subject: m.subject, text: m.text, ...(m.reply_to ? { reply_to: m.reply_to } : {}) }),
       });
       const j = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(`${res.status} ${j.message ?? ""}`.trim());
+      if (!res.ok) throw Object.assign(new Error(`${res.status} ${j.message ?? ""}`.trim()), { status: res.status });
       await done("accepted", { provider_id: j.id });
     } catch (e) {
-      await done(m.attempts >= 5 ? "failed" : "queued", { error: String((e as Error).message).slice(0, 300), next: new Date(Date.now() + 2 ** m.attempts * 15e3) });
+      // a 4xx other than 429 (e.g. recipient not allowed) will never succeed on retry: fail now so the manager sees it
+      const st = (e as { status?: number }).status ?? 0;
+      const permanent = st >= 400 && st < 500 && st !== 429;
+      await done(permanent || m.attempts >= 5 ? "failed" : "queued", { error: String((e as Error).message).slice(0, 300), next: new Date(Date.now() + 2 ** m.attempts * 15e3) });
     }
   }
   return claimed.length;

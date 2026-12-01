@@ -43,7 +43,7 @@ export default function RunPage({ params }: { params: Promise<{ token: string }>
   // "sent" only once the provider accepted every summary email
   const sums = v.messages.filter((m) => m.kind === "summary");
   const summarySent = sums.length > 0 && sums.every((m) => ["accepted", "delivered"].includes(m.status));
-  const failed = v.messages.filter((m) => m.status === "failed" || m.status === "bounced");
+  const failed = v.messages.filter((m) => m.status === "failed" || m.status === "bounced" || (m.status === "queued" && m.error));
 
   return (
     <div className="run">
@@ -61,7 +61,7 @@ export default function RunPage({ params }: { params: Promise<{ token: string }>
         {sample && <SampleClock token={token} done={v.run.status === "complete"} onDone={load} />}
       </header>
       {sample && <p className="note small">Sample campaign: emails are captured here and never sent. Play each creator's reply from their detail panel.</p>}
-      {failed.length > 0 && <p className="alert small" role="status">{failed.length} email{failed.length === 1 ? "" : "s"} could not be delivered: {failed.map((m) => `${m.subject} to ${m.to_email} (${MSG[m.status]})`).join("; ")}. These are delivery problems, not creator decisions.</p>}
+      {failed.length > 0 && <p className="alert small" role="status">{failed.length} email{failed.length === 1 ? "" : "s"} could not be delivered: {failed.map((m) => `${m.subject} to ${m.to_email} (${m.error ?? MSG[m.status]})`).join("; ")}. These are delivery problems, not creator decisions.</p>}
 
       <div className="checker" aria-hidden="true" />
       <dl className="kpis" aria-label="Campaign totals">
