@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import { sql } from "./db";
+import nodemailer from "nodemailer";
 import { parseWorkbook, type FieldError } from "./workbook";
 import { extract, stripReply, PARSER_VERSION, type Extraction } from "./classify";
 import { decide, onTimer, reportRow, summarySubject, type Decision, type InviteState, type FinalStatus } from "./policy";
@@ -149,6 +150,7 @@ export async function dispatch(limit = 25) {
       if (inv.status !== "OPEN" && m.kind !== "decline_polite") { await done("suppressed", { error: "invite already closed" }); continue; }
     }
     if (run?.mode === "sample") { await done("captured"); continue; }
+    if (process.env.GMAIL_USER && process.env.GMAIL_APP_PASSWORD) { await sendGmail(m, done); continue; }
     try {
       const res = await fetch("https://api.resend.com/emails", {
         signal: AbortSignal.timeout(15_000),
@@ -217,4 +219,21 @@ export async function runView(tok: string) {
     db`select b.invite_pk, b.status, b.error from inbound b join invites i on i.id = b.invite_pk where i.run_id = ${run.id}`,
   ]);
   return { run: { mode: run.mode, status: run.status, reminder_at: run.reminder_at, close_at: run.close_at, created_at: run.created_at }, invites: invites.map(toInvite), messages, events, summaries, inbound };
+}
+
+// shortcut: Gmail SMTP has no idempotency key or delivery webhooks; a crash between send and the status update can resend once. Use Resend with a verified domain when one exists.
+let smtp: ReturnType<typeof nodemailer.createTransport> | null = null;
+async function sendGmail(m: Record<string, string | number | null>, done: (status: string, extra?: { provider_id?: string; error?: string | null; next?: Date }) => unknown) {
+  smtp ??= nodemailer.createTransport({ host: "smtp.gmail.com", port: 465, secure: true, auth: { user: process.env.GMAIL_USER, pass: process.env.GMAIL_APP_PASSWORD }, connectionTimeout: 15_000, socketTimeout: 20_000 });
+  try {
+    const info = await smtp.sendMail({
+      from: `Glowleaf <${process.env.GMAIL_USER}>`, to: String(m.to_email), subject: String(m.subject), text: String(m.text),
+      ...(m.reply_to ? { replyTo: String(m.reply_to) } : {}), headers: { "X-Glowleaf-Key": encodeURIComponent(String(m.idempotency_key)) },
+    });
+    await done("accepted", { provider_id: info.messageId });
+  } catch (e) {
+    const code = (e as { responseCode?: number }).responseCode ?? 0;
+    const permanent = code >= 500 && code < 600; // 5xx SMTP replies (bad address, auth) will not succeed on retry
+    await done(permanent || Number(m.attempts) >= 5 ? "failed" : "queued", { error: String((e as Error).message).slice(0, 300), next: new Date(Date.now() + 2 ** Number(m.attempts) * 15e3) });
+  }
 }
